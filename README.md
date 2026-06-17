@@ -58,3 +58,28 @@ $ uv run main.py --host test.mosquitto.org --port 1884 --username bad --password
 2026-06-16 14:03:40  [UP] test.mosquitto.org:1884 — broker responded, auth rejected (Not authorized) (112 ms)
 2026-06-16 14:03:45  [UP] test.mosquitto.org:1884 — broker responded, auth rejected (Not authorized) (98 ms)
 ```
+
+## `health-watch.sh` — HTTP health-endpoint watcher
+
+A small companion script for watching a broker's **HTTP health endpoint**. It
+polls on a fixed interval and prints the **full verbose response** on any
+**non-200 or timeout**, plus a one-line **connect-time heartbeat** every cycle.
+
+The connect time is the point: when a broker is failing because it can't
+**accept new TCP connections fast enough** (listen backlog / `somaxconn`
+saturation), the HTTP app still answers `200` — the real symptom is a rising
+TCP *connect* time and eventual connect timeouts, which a plain status check
+misses. This script treats a timeout as a failure and surfaces connect latency
+so that mode is visible.
+
+```bash
+./health-watch.sh                              # localhost:32470 health endpoint, every 10s
+./health-watch.sh <url> <interval> <timeout>   # customize
+./health-watch.sh | tee -a health.log          # keep a log
+SLOW=0.5 ./health-watch.sh                      # warn on connects slower than 0.5s
+```
+
+> Tip: a localhost HTTP check can stay green even while an external L4 health
+> check fails — loopback bypasses the NIC/accept path. When chasing accept-queue
+> issues, pair this with kernel counters (`nstat -az | grep -i ListenOverflows`,
+> `ss -lnt`).
